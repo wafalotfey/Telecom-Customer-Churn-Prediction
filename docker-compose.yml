@@ -1,0 +1,3 @@
+# Shared integration placeholder. Service versions, networking, volumes and health checks
+# must be agreed and implemented by the team before running the complete stack.
+services: {}
