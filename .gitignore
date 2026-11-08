@@ -12,6 +12,11 @@ venv/
 .vscode/
 data/raw/
 data/processed/
+data/bronze/
+data/silver/
+data/gold/
+data/_checkpoints/
 artifacts/models/
 *.parquet
 *.csv
+.pytest_cache/
