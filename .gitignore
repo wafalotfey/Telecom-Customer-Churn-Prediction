@@ -1,3 +1,6 @@
+lakehouse/data/
+lakehouse/jars/
+spark-warehouse/
 __pycache__/
 *.py[cod]
 .ipynb_checkpoints/
