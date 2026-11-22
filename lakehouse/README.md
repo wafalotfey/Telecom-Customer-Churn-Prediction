@@ -40,3 +40,10 @@
 
 ## Lancer les jobs (depuis la racine du dépôt, avec Docker)
 Voir `lakehouse/jobs/` : `etape5_hudi_silver.py` (Bronze vers Silver Hudi), puis `etape6_gold.py` (Silver vers Gold).
+
+## Fichiers à télécharger à la main (non versionnés)
+Placer dans lakehouse/jars/ :
+- hudi-spark3.5-bundle_2.12-0.15.0.jar
+- hive-storage-api-2.8.1.jar
+- slf4j-api-1.7.36.jar
+(à télécharger depuis Maven Central)
