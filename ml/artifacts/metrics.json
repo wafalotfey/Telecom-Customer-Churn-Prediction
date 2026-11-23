@@ -1,0 +1,158 @@
+{
+  "date_entrainement": "2026-11-23T15:53:56.000478+00:00",
+  "seed": 42,
+  "meilleur_modele": "gbt",
+  "modeles": {
+    "logistic_regression": {
+      "tn": 711,
+      "fp": 265,
+      "fn": 83,
+      "tp": 286,
+      "accuracy": 0.7412639405204461,
+      "precision": 0.5190562613430127,
+      "recall": 0.7750677506775068,
+      "f1": 0.6217391304347827,
+      "roc_auc": 0.84363893331556,
+      "cv_auc_moyen_meilleur": 0.8451902455468409,
+      "importance_type": "coefficient en échelle d'origine (signe = sens de l'effet ; magnitudes comparables seulement entre variables binaires)",
+      "top_features": [
+        {
+          "feature": "contract_ohe_Two year",
+          "value": -0.8632
+        },
+        {
+          "feature": "contract_ohe_Month-to-month",
+          "value": 0.5862
+        },
+        {
+          "feature": "nb_appels",
+          "value": -0.4082
+        },
+        {
+          "feature": "a_des_appels",
+          "value": -0.4082
+        },
+        {
+          "feature": "senior_citizen",
+          "value": 0.2687
+        },
+        {
+          "feature": "internet_service_ohe_DSL",
+          "value": -0.2553
+        },
+        {
+          "feature": "internet_service_ohe_Fiber optic",
+          "value": 0.251
+        },
+        {
+          "feature": "online_security_ohe_Yes",
+          "value": -0.244
+        },
+        {
+          "feature": "payment_method_ohe_Electronic check",
+          "value": 0.2422
+        },
+        {
+          "feature": "phone_service_ohe_Yes",
+          "value": -0.2381
+        },
+        {
+          "feature": "phone_service_ohe_No",
+          "value": 0.2381
+        },
+        {
+          "feature": "multiple_lines_ohe_No phone service",
+          "value": 0.2381
+        },
+        {
+          "feature": "tech_support_ohe_Yes",
+          "value": -0.2276
+        },
+        {
+          "feature": "online_security_ohe_No",
+          "value": 0.2147
+        },
+        {
+          "feature": "tech_support_ohe_No",
+          "value": 0.2055
+        }
+      ]
+    },
+    "gbt": {
+      "tn": 725,
+      "fp": 251,
+      "fn": 81,
+      "tp": 288,
+      "accuracy": 0.7531598513011153,
+      "precision": 0.5343228200371057,
+      "recall": 0.7804878048780488,
+      "f1": 0.6343612334801761,
+      "roc_auc": 0.843790261673102,
+      "cv_auc_moyen_meilleur": 0.84209542439556,
+      "importance_type": "featureImportances (somme = 1)",
+      "top_features": [
+        {
+          "feature": "contract_ohe_Month-to-month",
+          "value": 0.1522
+        },
+        {
+          "feature": "tenure",
+          "value": 0.1513
+        },
+        {
+          "feature": "monthly_charges",
+          "value": 0.1197
+        },
+        {
+          "feature": "tech_support_ohe_No",
+          "value": 0.1118
+        },
+        {
+          "feature": "payment_method_ohe_Electronic check",
+          "value": 0.0819
+        },
+        {
+          "feature": "total_charges",
+          "value": 0.06
+        },
+        {
+          "feature": "online_security_ohe_No",
+          "value": 0.0539
+        },
+        {
+          "feature": "paperless_billing_ohe_Yes",
+          "value": 0.0307
+        },
+        {
+          "feature": "online_backup_ohe_No",
+          "value": 0.0286
+        },
+        {
+          "feature": "streaming_tv_ohe_Yes",
+          "value": 0.0233
+        },
+        {
+          "feature": "internet_service_ohe_Fiber optic",
+          "value": 0.0228
+        },
+        {
+          "feature": "multiple_lines_ohe_No",
+          "value": 0.0219
+        },
+        {
+          "feature": "contract_ohe_One year",
+          "value": 0.0218
+        },
+        {
+          "feature": "contract_ohe_Two year",
+          "value": 0.018
+        },
+        {
+          "feature": "senior_citizen",
+          "value": 0.0179
+        }
+      ]
+    }
+  },
+  "note": "Les CDR sont simulés : les variables d'usage n'ont pas de validité prédictive réelle."
+}
