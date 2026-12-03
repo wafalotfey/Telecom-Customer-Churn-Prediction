@@ -1,3 +1,12 @@
-# Shared integration placeholder. Service versions, networking, volumes and health checks
-# must be agreed and implemented by the team before running the complete stack.
-services: {}
+name: telecom-customer-churn
+
+include:
+  # Person 4 - Analytics, Airflow and Superset
+  - path: ./docker-compose.analytics.yml
+    env_file: ./.env.analytics
+
+  # Person 1 - Ingestion (to be added)
+
+  # Person 2 - Lakehouse (to be added)
+
+  # Person 3 - Machine Learning (to be added)
