@@ -2,8 +2,6 @@
 
 **Big Data • Machine Learning • Data Analytics**
 
-Academic project — Master d’Excellence ADIA, Université Ibn Zohr.
-
 ## Overview
 
 This project builds a modular data platform to identify telecom customers at risk of leaving, understand churn patterns and support customer retention decisions. It combines streaming ingestion, a medallion lakehouse, machine learning and business intelligence.
