@@ -1,0 +1,3 @@
+# COPY --from=docker:27-cli reads the image stage, not the local checkout.
+**
+!Dockerfile.airflow

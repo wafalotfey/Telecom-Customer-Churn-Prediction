@@ -9,6 +9,7 @@ venv/
 .env
 .env.*
 !.env.example
+!.env.analytics.example
 *.log
 .DS_Store
 .idea/
@@ -23,3 +24,5 @@ artifacts/models/
 *.parquet
 *.csv
 .pytest_cache/
+airflow/logs/
+analytics/backups/

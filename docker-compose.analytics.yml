@@ -1,0 +1,170 @@
+# Local Analytics stack. External volumes must be created explicitly for a fresh install.
+# Do not run against volumes mounted by the current containers before migration approval.
+name: ${ANALYTICS_PROJECT_NAME:-telecom-analytics}
+
+x-airflow: &airflow
+  image: telecom-airflow:2.10.5
+  build:
+    context: .
+    dockerfile: Dockerfile.airflow
+  user: "0:0"
+  environment: &airflow-env
+    AIRFLOW__CORE__EXECUTOR: SequentialExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: sqlite:////opt/airflow/airflow.db
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+    AIRFLOW__CORE__DEFAULT_TIMEZONE: UTC
+    AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_WEBSERVER_SECRET_KEY:?Set the existing key for migration, or generate a key for a clean install}
+    TELECOM_PROJECT_PATH: ${TELECOM_PROJECT_PATH:?Set the absolute host checkout path using forward slashes}
+  volumes:
+    - airflow_data:/opt/airflow
+    - ./airflow/dags:/opt/airflow/dags:ro
+    - ./airflow/logs:/opt/airflow/logs
+    - ./airflow/plugins:/opt/airflow/plugins:ro
+    - ./analytics/runtime:/opt/analytics:ro
+  networks: [analytics]
+
+x-superset: &superset
+  image: telecom-superset:4.1.2
+  build:
+    context: .
+    dockerfile: Dockerfile.superset
+  environment: &superset-env
+    SUPERSET_CONFIG_PATH: /opt/analytics/superset_config.py
+    SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY:?Reuse the exact existing secret key for migration}
+    SUPERSET_HOME: /app/superset_home
+  volumes:
+    - superset_data:/app/superset_home
+    - ./analytics/runtime:/opt/analytics:ro
+  networks: [analytics]
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: telecom-postgres
+    environment:
+      # Fixed values required by the unchanged Spark exporter and DAG.
+      POSTGRES_USER: telecom
+      POSTGRES_DB: telecom_analytics
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set the current database password, or a new one for an empty volume}
+    ports:
+      # Docker Desktop Spark containers reach this host-published port.
+      - "${POSTGRES_BIND_ADDRESS:-127.0.0.1}:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    networks: [analytics]
+    restart: unless-stopped
+
+  spark-image:
+    image: telecom-spark:3.5.3
+    build:
+      context: .
+      dockerfile: Dockerfile.analytics
+    # Jobs use local[*] in short-lived containers created by the unchanged DAG.
+    entrypoint: [/bin/sh, -c]
+    command: ['test -r /opt/spark/jars/postgresql-42.7.5.jar && /opt/spark/bin/spark-submit --version']
+    networks: [analytics]
+    restart: "no"
+
+  airflow-init:
+    <<: *airflow
+    environment:
+      <<: *airflow-env
+      AIRFLOW_ADMIN_USERNAME: ${AIRFLOW_ADMIN_USERNAME:-admin}
+      AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:-}
+      AIRFLOW_ADMIN_EMAIL: ${AIRFLOW_ADMIN_EMAIL:-admin@example.invalid}
+    command: [python, /opt/analytics/airflow_init.py]
+    restart: "no"
+
+  airflow:
+    <<: *airflow
+    container_name: telecom-airflow
+    environment:
+      <<: *airflow-env
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - airflow_data:/opt/airflow
+      - ./airflow/dags:/opt/airflow/dags:ro
+      - ./airflow/logs:/opt/airflow/logs
+      - ./airflow/plugins:/opt/airflow/plugins:ro
+      - ./analytics/runtime:/opt/analytics:ro
+      # Host administration privileges. Intended for a trusted local workstation.
+      - /var/run/docker.sock:/var/run/docker.sock
+    command: [python, /opt/analytics/airflow_start.py]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      spark-image:
+        condition: service_completed_successfully
+      airflow-init:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: [CMD, python, /opt/analytics/airflow_health.py]
+      interval: 20s
+      timeout: 10s
+      retries: 10
+      start_period: 90s
+    stop_grace_period: 60s
+    restart: unless-stopped
+
+  superset-init:
+    <<: *superset
+    environment:
+      <<: *superset-env
+      SUPERSET_ADMIN_USERNAME: ${SUPERSET_ADMIN_USERNAME:-admin}
+      SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD:-}
+      SUPERSET_ADMIN_EMAIL: ${SUPERSET_ADMIN_EMAIL:-admin@example.invalid}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+    volumes:
+      - superset_data:/app/superset_home
+      - ./analytics/runtime:/opt/analytics:ro
+      - ./superset/exports:/opt/exports:ro
+    command: [python, /opt/analytics/superset_init.py]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  superset:
+    <<: *superset
+    container_name: telecom-superset
+    # Exec Gunicorn directly so Docker SIGTERM reaches the server cleanly.
+    command: [python, /opt/analytics/superset_start.py]
+    stop_grace_period: 60s
+    depends_on:
+      superset-init:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:8088:8088"
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8088/health', timeout=5).read()"]
+      interval: 20s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+    name: ${POSTGRES_VOLUME_NAME:-telecom_pgdata}
+    external: true
+  superset_data:
+    name: ${SUPERSET_VOLUME_NAME:-telecom_superset_data}
+    external: true
+  airflow_data:
+    name: ${AIRFLOW_VOLUME_NAME:-telecom-customer-churn-prediction_airflow_data}
+    external: true
+
+networks:
+  analytics:
+    driver: bridge
