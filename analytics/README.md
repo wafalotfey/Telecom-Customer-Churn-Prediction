@@ -1,7 +1,7 @@
 ﻿# Analytics Telecom : execution et partage
 
 Spark 3.5.3, PostgreSQL 16, Airflow 2.10.5 et Superset 4.1.2 sont deployes par
-`docker-compose.analytics.yml`, independamment du Compose principal du groupe.
+`docker-compose.analytics.yml`, et sont inclus dans le Compose principal du groupe.
 Les commandes suivantes s'executent depuis la racine du depot, sous PowerShell.
 La migration est terminee. Les anciens conteneurs arretes et leurs volumes
 sont conserves ; ne pas les demarrer en parallele sur les volumes actifs.
@@ -18,13 +18,11 @@ sont conserves ; ne pas les demarrer en parallele sur les volumes actifs.
 | `analytics/runtime/` | Initialisation, demarrage et verification des metadonnees restaurees |
 | `analytics/scripts/` | Controle Compose, sauvegarde, verification et restauration isolee |
 | `analytics/tests/docker-compose.restore.yml` | Restauration sur volumes distincts, reseau interne, sans ports ni socket |
-| `analytics/tests/cleanup_validation.json` | Resultats du dernier controle apres nettoyage |
-| `analytics/tests/restore_validation.json` | Resultats de la repetition de restauration |
 | `superset/scripts/`, `superset/exports/` | Provisionnement sans doublons, controles et dashboard final sans mot de passe |
 
 `lakehouse/data/gold/` contient les donnees locales necessaires et reste exclu
 de Git. Aucun nettoyage ne doit supprimer ces donnees ou les volumes actifs.
-Les dossiers des autres membres et le Compose principal restent independants.
+Les dossiers des autres membres restent independants ; le Compose principal inclut cette configuration.
 
 ## Parametres locaux et secrets
 
