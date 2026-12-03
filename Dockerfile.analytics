@@ -1,0 +1,17 @@
+FROM apache/spark:3.5.3-python3
+
+USER root
+
+RUN python3 -m pip install --no-cache-dir \
+    numpy==1.24.4 \
+    pandas==2.0.3 \
+    pyarrow==15.0.2
+
+USER 185
+USER root
+
+ADD https://repo.maven.apache.org/maven2/org/postgresql/postgresql/42.7.5/postgresql-42.7.5.jar /opt/spark/jars/postgresql-42.7.5.jar
+
+RUN chmod 644 /opt/spark/jars/postgresql-42.7.5.jar
+
+USER 185

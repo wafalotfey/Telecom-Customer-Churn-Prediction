@@ -1,0 +1,82 @@
+# Restore rehearsal ONLY: copied external volumes, private network, no Docker socket.
+name: ${ANALYTICS_RESTORE_PROJECT_NAME:-telecom-analytics-restore-check}
+
+x-superset: &superset
+  image: telecom-superset:4.1.2
+  environment:
+    SUPERSET_HOME: /app/superset_home
+    SUPERSET_CONFIG_PATH: /opt/analytics/superset_config.py
+    SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY:?Original key required to decrypt copied metadata}
+    SUPERSET_ADMIN_USERNAME: ${SUPERSET_ADMIN_USERNAME:?Existing Admin required}
+    ANALYTICS_RESTORE_REHEARSAL: "1"
+  volumes:
+    - restored_superset:/app/superset_home
+    - ../runtime:/opt/analytics:ro
+    - ../../superset/scripts:/opt/superset-scripts:ro
+    - ${RESTORE_REPORTS_DIR:?Set a private local output directory}:/reports
+  networks: [isolated]
+
+services:
+  postgres:
+    image: postgres:16
+    volumes:
+      - restored_pg:/var/lib/postgresql/data
+    environment:
+      POSTGRES_USER: telecom
+      POSTGRES_DB: telecom_analytics
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Original password required}
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U telecom -d telecom_analytics']
+      interval: 5s
+      timeout: 5s
+      retries: 24
+    networks: [isolated]
+
+  airflow-check:
+    image: telecom-airflow:2.10.5
+    user: "0:0"
+    entrypoint: [python, /opt/analytics/verify_restored_airflow.py]
+    volumes:
+      - restored_airflow:/snapshot:ro
+      - ../runtime:/opt/analytics:ro
+    network_mode: none
+    restart: "no"
+
+  superset-check:
+    <<: *superset
+    command: [python, /opt/analytics/verify_restored_superset.py]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      airflow-check:
+        condition: service_completed_successfully
+    restart: "no"
+
+  superset:
+    <<: *superset
+    command: [python, /opt/analytics/superset_start.py]
+    stop_grace_period: 60s
+    depends_on:
+      superset-check:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8088/health',timeout=5).read()"]
+      interval: 10s
+      timeout: 10s
+      retries: 18
+      start_period: 45s
+
+volumes:
+  restored_pg:
+    external: true
+    name: ${RESTORE_PG_VOLUME:?New isolated volume required}
+  restored_superset:
+    external: true
+    name: ${RESTORE_SUPERSET_VOLUME:?New isolated volume required}
+  restored_airflow:
+    external: true
+    name: ${RESTORE_AIRFLOW_VOLUME:?New isolated volume required}
+
+networks:
+  isolated:
+    internal: true

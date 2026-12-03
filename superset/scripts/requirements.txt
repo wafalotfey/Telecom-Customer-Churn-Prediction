@@ -1,0 +1,5 @@
+# Only for execution outside the existing Superset container.
+requests>=2.31,<3
+PyYAML>=6,<7
+SQLAlchemy>=1.4,<3
+websockets>=14,<18
