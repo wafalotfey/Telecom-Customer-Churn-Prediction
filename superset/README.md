@@ -115,9 +115,7 @@ Ne recopier dans `exports/` que le ZIP final.
   200, quatre graphiques ECharts rendus, aucune erreur HTTP ou JavaScript.
 - Export ZIP inspecté pour vérifier l'absence de mot de passe de connexion.
 
-Les controles courants sont regroupes dans
-`analytics/tests/cleanup_validation.json`. Les anciens rapports et captures
-ne sont pas necessaires au deploiement. Une nouvelle verification visuelle
+Les rapports de controle et captures sont generes localement et ne sont pas necessaires au deploiement. Une nouvelle verification visuelle
 peut produire des captures et un rapport dans un dossier temporaire choisi
 avec `--output-dir`.
 
