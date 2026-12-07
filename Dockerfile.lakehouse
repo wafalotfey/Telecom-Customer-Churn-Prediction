@@ -1,0 +1,14 @@
+# Person 2 - Lakehouse : Spark 3.5.3 + Apache Hudi 0.15.0 (Silver Hudi puis Gold)
+FROM apache/spark:3.5.3-python3
+
+USER root
+
+# Les 3 jars sont telecharges dans un dossier a part (pas dans /opt/spark/jars),
+# car Spark contient deja sa propre version de slf4j. Ils sont passes avec --jars.
+ADD https://repo.maven.apache.org/maven2/org/apache/hudi/hudi-spark3.5-bundle_2.12/0.15.0/hudi-spark3.5-bundle_2.12-0.15.0.jar /opt/hudi-jars/hudi-spark3.5-bundle_2.12-0.15.0.jar
+ADD https://repo.maven.apache.org/maven2/org/apache/hive/hive-storage-api/2.8.1/hive-storage-api-2.8.1.jar /opt/hudi-jars/hive-storage-api-2.8.1.jar
+ADD https://repo.maven.apache.org/maven2/org/slf4j/slf4j-api/1.7.36/slf4j-api-1.7.36.jar /opt/hudi-jars/slf4j-api-1.7.36.jar
+
+RUN chmod 644 /opt/hudi-jars/*.jar
+
+USER 185
