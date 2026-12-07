@@ -7,6 +7,7 @@ include:
 
   # Person 1 - Ingestion (to be added)
 
-  # Person 2 - Lakehouse (to be added)
+  # Person 2 - Lakehouse
+  - path: ./docker-compose.lakehouse.yml
 
   # Person 3 - Machine Learning (to be added)

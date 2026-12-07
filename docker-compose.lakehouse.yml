@@ -1,0 +1,47 @@
+# Person 2 - Lakehouse : Bronze (Parquet) -> Silver (Hudi) -> Gold (Parquet).
+# Jobs ponctuels : ils se lancent, ecrivent leurs tables puis s'arretent.
+# Entree  : lakehouse/data/bronze/{clients,cdr}  (Parquet fourni par l'ingestion)
+# Sorties : lakehouse/data/silver/{clients,cdr} (Hudi), lakehouse/data/gold/usage_profiles (Parquet)
+
+x-lakehouse: &lakehouse
+  image: telecom-lakehouse:3.5.3
+  build:
+    context: .
+    dockerfile: Dockerfile.lakehouse
+  working_dir: /work
+  volumes:
+    - ./lakehouse:/work/lakehouse
+  restart: "no"
+
+services:
+  lakehouse-silver:
+    <<: *lakehouse
+    container_name: telecom-lakehouse-silver
+    command:
+      - /opt/spark/bin/spark-submit
+      - --jars
+      - /opt/hudi-jars/hudi-spark3.5-bundle_2.12-0.15.0.jar,/opt/hudi-jars/hive-storage-api-2.8.1.jar,/opt/hudi-jars/slf4j-api-1.7.36.jar
+      - lakehouse/jobs/etape5_hudi_silver.py
+
+  lakehouse-gold:
+    <<: *lakehouse
+    container_name: telecom-lakehouse-gold
+    command:
+      - /opt/spark/bin/spark-submit
+      - --jars
+      - /opt/hudi-jars/hudi-spark3.5-bundle_2.12-0.15.0.jar,/opt/hudi-jars/hive-storage-api-2.8.1.jar,/opt/hudi-jars/slf4j-api-1.7.36.jar
+      - lakehouse/jobs/etape6_gold.py
+    depends_on:
+      lakehouse-silver:
+        condition: service_completed_successfully
+
+  # Tests : ne se lancent que sur demande
+  #   docker compose --profile lakehouse-tests run --rm lakehouse-tests
+  lakehouse-tests:
+    <<: *lakehouse
+    profiles: [lakehouse-tests]
+    command:
+      - /opt/spark/bin/spark-submit
+      - --jars
+      - /opt/hudi-jars/hudi-spark3.5-bundle_2.12-0.15.0.jar,/opt/hudi-jars/hive-storage-api-2.8.1.jar,/opt/hudi-jars/slf4j-api-1.7.36.jar
+      - lakehouse/jobs/etape7_tests.py

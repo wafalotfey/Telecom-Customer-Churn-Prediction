@@ -1,0 +1,3 @@
+# No local COPY in this Dockerfile: do not send data, models or secrets to BuildKit.
+**
+!Dockerfile.lakehouse
