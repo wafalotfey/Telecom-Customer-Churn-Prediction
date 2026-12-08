@@ -59,13 +59,11 @@ binary) that isn't installed, and the job fails with a `FileNotFoundException` a
 `HADOOP_HOME`. Run it in a Linux container instead, on the same docker network as Kafka:
 
 ```
-HOSTDIR=$(pwd -W)/ingestion   # Git Bash: resolves to a real Windows path
+HOSTDIR=$(pwd -W)   # Git Bash: resolves to a real Windows path (repo root, not ingestion/)
 MSYS2_ARG_CONV_EXCL="*" docker run --rm --name ingestion-spark-stream \
   --network ingestion_default \
-  -v "${HOSTDIR}:/workspace/ingestion" \
+  -v "${HOSTDIR}:/workspace" \
   -e KAFKA_BOOTSTRAP_SERVERS=kafka:29092 \
-  -e BRONZE_PATH=/workspace/ingestion/data/bronze \
-  -e CHECKPOINT_PATH=/workspace/ingestion/data/_checkpoints \
   -w /workspace \
   apache/spark:3.5.3-python3 \
   /opt/spark/bin/spark-submit \
@@ -76,11 +74,12 @@ MSYS2_ARG_CONV_EXCL="*" docker run --rm --name ingestion-spark-stream \
 
 `MSYS2_ARG_CONV_EXCL="*"` and `$(pwd -W)` work around Git Bash silently rewriting
 Unix-style paths into broken Windows paths when calling Docker — without them the
-volume mount and `--conf` flags get corrupted. Output lands in
-`ingestion/data/bronze/{clients,cdr}/` on your host filesystem (gitignored — it's
-regenerated test output, not something to commit). Verified working end-to-end:
-7043 client records + CDR events round-tripped Kafka -> Spark -> Bronze parquet
-with the correct schema.
+volume mount and `--conf` flags get corrupted. The whole repo root is mounted now
+(not just `ingestion/`), because Bronze output lands in `lakehouse/data/bronze/` —
+the shared location Person 2's lakehouse jobs, Person 3's ml scripts, and Person
+4's analytics already read from. Output is gitignored (regenerated test output,
+not something to commit). Verified working end-to-end: 7043 client records + CDR
+events round-tripped Kafka -> Spark -> Bronze parquet with the correct schema.
 
 Stop it with `docker stop ingestion-spark-stream` (it runs forever otherwise, like
 any streaming job) and tear down Kafka with

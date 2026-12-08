@@ -25,8 +25,11 @@ from pyspark.sql.types import (
 KAFKA_BOOTSTRAP_SERVERS = os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092")
 TOPIC_CLIENTS = os.environ.get("TOPIC_CLIENTS", "clients")
 TOPIC_CDR = os.environ.get("TOPIC_CDR", "cdr")
-BRONZE_PATH = os.environ.get("BRONZE_PATH", "ingestion/data/bronze")
-CHECKPOINT_PATH = os.environ.get("CHECKPOINT_PATH", "ingestion/data/_checkpoints")
+# Default matches the shared Bronze location the rest of the team (Person 2's
+# lakehouse jobs, Person 3's ml scripts, Person 4's analytics) already reads
+# from. Override with BRONZE_PATH/CHECKPOINT_PATH if needed locally.
+BRONZE_PATH = os.environ.get("BRONZE_PATH", "lakehouse/data/bronze")
+CHECKPOINT_PATH = os.environ.get("CHECKPOINT_PATH", "lakehouse/data/_checkpoints")
 
 CLIENTS_SCHEMA = StructType(
     [

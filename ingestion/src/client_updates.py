@@ -30,8 +30,14 @@ def stream_client_updates(
 ) -> Iterator[dict]:
     """Infinite generator of `clients` topic update messages, one per call to
     next(). `seed_records` is the list of seed messages from telco_loader, used
-    as the base state to mutate from (keyed implicitly by client_id)."""
+    as the initial state. Each client's own latest version is tracked here, so
+    repeated updates to the same client increment 1 -> 2 -> 3 -> ... instead of
+    always bouncing back to the seed version."""
     rng = random.Random(seed)
+    current_state = {record["client_id"]: record for record in seed_records}
+    client_ids = list(current_state.keys())
     while True:
-        base = rng.choice(seed_records)
-        yield _apply_random_change(rng, base)
+        client_id = rng.choice(client_ids)
+        updated = _apply_random_change(rng, current_state[client_id])
+        current_state[client_id] = updated
+        yield updated
