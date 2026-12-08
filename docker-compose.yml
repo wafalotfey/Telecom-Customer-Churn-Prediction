@@ -5,7 +5,8 @@ include:
   - path: ./docker-compose.analytics.yml
     env_file: ./.env.analytics
 
-  # Person 1 - Ingestion (to be added)
+  # Person 1 - Ingestion
+  - path: ./docker-compose.ingestion.yml
 
   # Person 2 - Lakehouse
   - path: ./docker-compose.lakehouse.yml
