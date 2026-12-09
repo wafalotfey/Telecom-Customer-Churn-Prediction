@@ -11,4 +11,5 @@ include:
   # Person 2 - Lakehouse
   - path: ./docker-compose.lakehouse.yml
 
-  # Person 3 - Machine Learning (to be added)
+  # Person 3 - Machine Learning
+  - path: ./docker-compose.ml.yml

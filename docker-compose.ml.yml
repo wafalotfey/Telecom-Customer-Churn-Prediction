@@ -1,0 +1,34 @@
+# Person 3 - Machine Learning : Gold usage_profiles -> Spark MLlib (LR & GBT) -> Gold churn_scores.
+# Jobs ponctuels : ils se lancent, ecrivent leurs sorties puis s'arretent.
+# Entree  : lakehouse/data/gold/usage_profiles (Parquet fourni par le lakehouse)
+# Sorties : artifacts/models/ (modeles), ml/artifacts/metrics.json, lakehouse/data/gold/churn_scores (Parquet)
+
+x-ml: &ml
+  image: telecom-ml:3.5.3
+  build:
+    context: .
+    dockerfile: Dockerfile.ml
+  working_dir: /work
+  volumes:
+    - ./ml:/work/ml
+    - ./lakehouse:/work/lakehouse
+    - ./artifacts:/work/artifacts
+  restart: "no"
+
+services:
+  ml-train:
+    <<: *ml
+    container_name: telecom-ml-train
+    command:
+      - /opt/spark/bin/spark-submit
+      - ml/src/train.py
+
+  ml-score:
+    <<: *ml
+    container_name: telecom-ml-score
+    command:
+      - /opt/spark/bin/spark-submit
+      - ml/src/score.py
+    depends_on:
+      ml-train:
+        condition: service_completed_successfully
