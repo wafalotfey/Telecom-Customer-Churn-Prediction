@@ -26,3 +26,5 @@ artifacts/models/
 .pytest_cache/
 airflow/logs/
 analytics/backups/
+
+/bigquery-austin-bikeshare/
