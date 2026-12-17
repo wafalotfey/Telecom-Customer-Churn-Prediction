@@ -1,5 +1,6 @@
-# Local Analytics stack. External volumes must be created explicitly for a fresh install.
-# Do not run against volumes mounted by the current containers before migration approval.
+
+# Local Analytics stack.
+# External volumes must be created explicitly for a fresh install.
 name: ${ANALYTICS_PROJECT_NAME:-telecom-analytics}
 
 x-airflow: &airflow
@@ -43,12 +44,10 @@ services:
     image: postgres:16
     container_name: telecom-postgres
     environment:
-      # Fixed values required by the unchanged Spark exporter and DAG.
       POSTGRES_USER: telecom
       POSTGRES_DB: telecom_analytics
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set the current database password, or a new one for an empty volume}
     ports:
-      # Docker Desktop Spark containers reach this host-published port.
       - "${POSTGRES_BIND_ADDRESS:-127.0.0.1}:5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -66,7 +65,6 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.analytics
-    # Jobs use local[*] in short-lived containers created by the unchanged DAG.
     entrypoint: [/bin/sh, -c]
     command: ['test -r /opt/spark/jars/postgresql-42.7.5.jar && /opt/spark/bin/spark-submit --version']
     networks: [analytics]
@@ -94,8 +92,10 @@ services:
       - ./airflow/logs:/opt/airflow/logs
       - ./airflow/plugins:/opt/airflow/plugins:ro
       - ./analytics/runtime:/opt/analytics:ro
-      # Host administration privileges. Intended for a trusted local workstation.
+      # Host administration privileges for a trusted local workstation.
       - /var/run/docker.sock:/var/run/docker.sock
+      # Access to the global project for Airflow orchestration.
+      - ./:/workspace:ro
     command: [python, /opt/analytics/airflow_start.py]
     depends_on:
       postgres:
@@ -138,7 +138,6 @@ services:
   superset:
     <<: *superset
     container_name: telecom-superset
-    # Exec Gunicorn directly so Docker SIGTERM reaches the server cleanly.
     command: [python, /opt/analytics/superset_start.py]
     stop_grace_period: 60s
     depends_on:
