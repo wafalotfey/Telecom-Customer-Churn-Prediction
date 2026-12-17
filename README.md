@@ -17,16 +17,20 @@ flowchart TD
  E --> F[Bronze: Parquet]
  F --> G[Silver: Apache Hudi]
  G --> H[Gold: usage_profiles]
- H --> I[Spark MLlib: LR and GBT]
+ H --> I[Spark MLlib: pretrained model scoring]
  I --> J[Gold: churn_scores]
  H --> K[Spark SQL analytics]
  J --> K
  K --> L[PostgreSQL]
  L --> M[Apache Superset]
- N[Apache Airflow] -. Orchestrates analytics jobs .-> K
+ N[Apache Airflow: global DAG] -. Orchestrates .-> E
+ N -. Orchestrates .-> G
+ N -. Orchestrates .-> I
+ N -. Orchestrates .-> K
+ N -. Checks .-> M
 ```
 
-The diagram represents the intended data flow. The modules are implemented separately; full Docker integration and end-to-end validation remain in progress. The current lakehouse uses local data paths, not a verified shared MinIO/HDFS deployment.
+The four modules are integrated through Docker Compose and the global Airflow DAG. A local integration run completed with all 17 tasks shown in green. The current lakehouse uses local data paths, not a verified shared MinIO/HDFS deployment.
 
 ## Modules and team
 
@@ -53,7 +57,16 @@ The diagram represents the intended data flow. The modules are implemented separ
 
 The input is the Kaggle Telco Customer Churn dataset (7,043 customers), enriched with reproducible synthetic call detail records (CDRs). Kafka transports customer and usage events. Bronze stores raw Parquet records, Silver applies cleaning and Hudi upserts, and Gold aggregates usage into one profile per customer. ML produces a churn probability and binary prediction. Analytics joins profiles and scores by `client_id`, computes KPIs and exports six tables to PostgreSQL.
 
-The Airflow DAG `telecom_analytics_pipeline` runs four sequential tasks: `validate_data` → `build_analytics` → `compute_kpis` → `export_to_postgres`. It runs daily when enabled and requires existing Gold profiles and scores; it does not yet orchestrate upstream ingestion or model training.
+The global DAG `telecom_global_pipeline` (`airflow/dags/telecom_global_dag.py`) orchestrates 17 tasks across all four modules. It is scheduled daily, with `catchup=False`, `max_active_runs=1`, and retries for eligible tasks. The daily workflow validates and reuses the pretrained model rather than retraining it.
+
+| Module | Tasks |
+| --- | --- |
+| Ingestion | `check_project`, `start_kafka`, `start_streaming`, `produce_clients`, `produce_cdr`, `validate_bronze`, `stop_streaming` |
+| Lakehouse | `build_silver`, `build_gold`, `validate_lakehouse` |
+| ML | `validate_model`, `score_customers` |
+| Analytics & BI | `validate_data`, `build_analytics`, `compute_kpis`, `export_to_postgres`, `check_superset` |
+
+Bronze validation checks Kafka offsets against Spark checkpoints before Silver processing. The final task checks Superset health. The older analytics-only DAG is not the main orchestration entry point.
 
 ## Dashboard and reference results
 
@@ -82,22 +95,16 @@ git clone https://github.com/wafalotfey/Telecom-Customer-Churn-Prediction.git
 cd Telecom-Customer-Churn-Prediction
 ```
 
-Access to the repository may be required. Follow the module documentation in pipeline order:
+Access to the repository may be required. Prepare the input CSV using [Ingestion](ingestion/README.md), the local `.env.analytics`, external volumes and runtime prerequisites using [Analytics](analytics/README.md), and a trained model at `artifacts/models/best` using [Machine Learning](ml/README.md). The model is required before the daily global DAG can run.
 
-1. Download the Telco CSV and follow [Ingestion](ingestion/README.md).
-2. Make the Bronze output available at the paths required by [Lakehouse](lakehouse/README.md), then generate Silver and Gold profiles.
-3. Follow [Machine Learning](ml/README.md) to generate churn scores.
-4. Follow the [Analytics installation guide](analytics/README.md) to configure local secrets, create external volumes on a fresh machine, build images, run the DAG and initialize Superset.
-5. Open Airflow at http://localhost:8080 and Superset at http://localhost:8088.
-
-The global Compose currently includes the Analytics stack. After creating and filling the local `.env.analytics` as described in the Analytics guide, validate it with:
+The root Compose includes Ingestion, Lakehouse, ML and Analytics. Validate the configuration with:
 
 ```powershell
 docker compose config --quiet
 docker compose config --services
 ```
 
-Do not start the global stack alongside existing standalone containers using the same names, ports or volumes. Complete the remaining Compose integrations and agree on shared paths, networks and dependencies before running the full platform.
+Do not start the global stack alongside existing standalone containers using the same names, ports or volumes. Prepare the images, named containers and required services according to the module guides before triggering `telecom_global_pipeline` in Airflow at http://localhost:8080. Open Superset at http://localhost:8088 after successful export.
 
 ## Repository structure
 
@@ -106,7 +113,7 @@ ingestion/       Kafka producers, CDR simulation, streaming
 lakehouse/       Bronze / Silver / Gold processing
 ml/              Feature preparation, training and scoring
 analytics/       Spark jobs, SQL, runtime and maintenance
-airflow/         Analytics DAG
+airflow/         Global DAG and Bronze validation script
 superset/        Dashboard export and provisioning scripts
 docs/            Project documentation
 infra/           Infrastructure resources
@@ -118,9 +125,10 @@ docker-compose.analytics.yml  Analytics services
 
 ## Integration status and limitations
 
-- Analytics stack: locally tested, including four DAG tasks, six PostgreSQL tables and dashboard queries; restoration and dashboard import were reported successful.
-- Global Compose: Analytics included; Ingestion, Lakehouse and ML integration pending.
-- Shared storage paths, network configuration and complete pipeline execution still require collective validation.
+- Global Compose integrates all four modules.
+- Local integration run: 17 tasks shown successful in Airflow; six PostgreSQL tables and 14 Superset charts.
+- The current DAG reuses a pretrained model. A fresh run of this revised no-retraining workflow has not been independently verified.
+- The `start_kafka` health-check template in the current DAG needs the same Jinja raw escaping already used by `check_superset` before a fresh run.
 - Synthetic CDRs and the reference dataset limit conclusions about real-world predictive performance.
 - The local Airflow Docker socket and SQLite setup are intended for a trusted development workstation, not production.
 
