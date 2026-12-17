@@ -1,7 +1,9 @@
+
 # Person 2 - Lakehouse : Bronze (Parquet) -> Silver (Hudi) -> Gold (Parquet).
 # Jobs ponctuels : ils se lancent, ecrivent leurs tables puis s'arretent.
-# Entree  : lakehouse/data/bronze/{clients,cdr}  (Parquet fourni par l'ingestion)
-# Sorties : lakehouse/data/silver/{clients,cdr} (Hudi), lakehouse/data/gold/usage_profiles (Parquet)
+# Entree  : lakehouse/data/bronze/{clients,cdr}
+# Sorties : lakehouse/data/silver/{clients,cdr}
+#           lakehouse/data/gold/usage_profiles
 
 x-lakehouse: &lakehouse
   image: telecom-lakehouse:3.5.3
@@ -14,6 +16,7 @@ x-lakehouse: &lakehouse
   restart: "no"
 
 services:
+
   lakehouse-silver:
     <<: *lakehouse
     container_name: telecom-lakehouse-silver
@@ -35,10 +38,9 @@ services:
       lakehouse-silver:
         condition: service_completed_successfully
 
-  # Tests : ne se lancent que sur demande
-  #   docker compose --profile lakehouse-tests run --rm lakehouse-tests
   lakehouse-tests:
     <<: *lakehouse
+    container_name: telecom-lakehouse-tests
     profiles: [lakehouse-tests]
     command:
       - /opt/spark/bin/spark-submit

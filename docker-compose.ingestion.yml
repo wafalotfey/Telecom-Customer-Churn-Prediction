@@ -1,6 +1,7 @@
+
 # Person 1 - Ingestion : Kafka (clients, cdr) -> Spark Structured Streaming -> Bronze.
-# Entree  : Telco CSV (ingestion/data/raw/, not committed) + simulated CDR/updates.
-# Sortie  : lakehouse/data/bronze/{clients,cdr} (Parquet, read by Person 2's lakehouse jobs).
+# Entree : Telco CSV (ingestion/data/raw/, not committed) + simulated CDR/updates.
+# Sortie : lakehouse/data/bronze/{clients,cdr} (Parquet).
 
 x-ingestion: &ingestion
   image: telecom-ingestion:3.5.3
@@ -47,7 +48,7 @@ services:
       start_period: 20s
     restart: unless-stopped
 
-  # Long-running streaming job: Kafka topics -> Bronze parquet.
+  # Kafka topics -> Bronze Parquet
   ingestion-stream:
     <<: *ingestion
     container_name: telecom-ingestion-stream
@@ -58,18 +59,19 @@ services:
       - ingestion/streaming/spark_stream_consumer.py
     restart: unless-stopped
 
-  # One-off publishers, only run on demand:
-  #   docker compose --profile ingestion-produce run --rm ingestion-produce-clients
-  #   docker compose --profile ingestion-produce run --rm ingestion-produce-cdr
+  # Producer Clients
   ingestion-produce-clients:
     <<: *ingestion
+    container_name: telecom-produce-clients
     profiles: [ingestion-produce]
     entrypoint: python3
     command: ["-m", "ingestion.src.producers.produce_clients", "--updates", "20", "--interval", "1"]
     restart: "no"
 
+  # Producer CDR
   ingestion-produce-cdr:
     <<: *ingestion
+    container_name: telecom-produce-cdr
     profiles: [ingestion-produce]
     entrypoint: python3
     command: ["-m", "ingestion.src.producers.produce_cdr", "--count", "200", "--rate", "5"]
