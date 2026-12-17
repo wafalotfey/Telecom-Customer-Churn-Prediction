@@ -27,8 +27,10 @@ df_clients = lire_parquet("lakehouse/data/bronze/clients").withColumn(
 df_cdr = lire_parquet("lakehouse/data/bronze/cdr").withColumn(
     "event_timestamp", F.to_timestamp("event_timestamp"))
 
-SILVER_CLIENTS = Path(os.path.abspath("lakehouse/data/silver/clients")).as_uri()
-SILVER_CDR = Path(os.path.abspath("lakehouse/data/silver/cdr")).as_uri()
+# Chemins COMPLETS (Hudi n'accepte pas les chemins courts)
+SILVER_CLIENTS = os.path.abspath("lakehouse/data/silver/clients")
+SILVER_CDR = os.path.abspath("lakehouse/data/silver/cdr")
+REJETS_CDR = os.path.abspath("lakehouse/data/silver/rejets_cdr")
 
 # --- 2) Reglages Hudi pour la table CLIENTS ---
 # recordkey  = la cle qui identifie une fiche (un client)
@@ -53,15 +55,22 @@ options_cdr = {
     "hoodie.datasource.write.keygenerator.class": "org.apache.hudi.keygen.NonpartitionedKeyGenerator",
 }
 
-# --- 4) ECRIRE Silver CLIENTS en 2 temps pour VOIR l'upsert ---
+# --- 4) CONTROLE DES FICHES CLIENTS avant ecriture ---
+# Une fiche sans client_id (la cle) ou sans record_version (l'ordre) est inutilisable.
+clients_valides = df_clients.filter(
+    F.col("client_id").isNotNull() & F.col("record_version").isNotNull())
+nb_clients_rejetes = df_clients.count() - clients_valides.count()
+print("Fiches clients rejetees (cle ou version vide) :", nb_clients_rejetes)
+
+# --- 5) ECRIRE Silver CLIENTS en 2 temps pour VOIR l'upsert ---
 # Temps 1 : les fiches de depart (version 1) -> on cree la table
-fiches_depart = df_clients.filter(F.col("record_version") == 1)
+fiches_depart = clients_valides.filter(F.col("record_version") == 1)
 fiches_depart.write.format("hudi").options(**options_clients).mode("overwrite").save(SILVER_CLIENTS)
 print("Apres ecriture 1 (fiches version 1) :",
       spark.read.format("hudi").load(SILVER_CLIENTS).count(), "clients")
 
 # Temps 2 : les mises a jour (version > 1) -> upsert = on remplace, on n'ajoute pas
-mises_a_jour = df_clients.filter(F.col("record_version") > 1)
+mises_a_jour = clients_valides.filter(F.col("record_version") > 1)
 print("Nombre de mises a jour recues        :", mises_a_jour.count())
 mises_a_jour.write.format("hudi").options(**options_clients).mode("append").save(SILVER_CLIENTS)
 
@@ -72,10 +81,44 @@ clients_hudi.filter("record_version > 1").select(
     "client_id", "contract", "record_version", "_hoodie_commit_time"
 ).show(5, truncate=False)
 
-# --- 5) ECRIRE Silver CDR (la cle event_id evite les doublons) ---
-df_cdr.write.format("hudi").options(**options_cdr).mode("overwrite").save(SILVER_CDR)
+# --- 6) CONTROLE DES CDR avant ecriture ---
+# Un appel est rejete s'il a : une date illisible, un type inconnu, une duree ou un volume
+# vide ou negatif. when(...) donne le PREMIER motif qui s'applique ; sans motif = appel valide.
+# (On teste aussi les valeurs vides : sans cela, une valeur NULL ne serait ni gardee ni rejetee.)
+types_ok = ["voice", "sms", "data"]
+motif = (
+    F.when(F.col("event_id").isNull(), "event_id vide")
+     .when(F.col("event_timestamp").isNull(), "date invalide")
+     .when(F.col("call_type").isNull() | ~F.col("call_type").isin(types_ok), "type inconnu")
+     .when(F.col("duration_seconds").isNull() | (F.col("duration_seconds") < 0), "duree invalide")
+     .when(F.col("data_volume_mb").isNull() | (F.col("data_volume_mb") < 0), "volume invalide")
+)
+cdr_etiquete = df_cdr.withColumn("motif_rejet", motif)
+cdr_ok = cdr_etiquete.filter(F.col("motif_rejet").isNull()).drop("motif_rejet")
+cdr_invalides = cdr_etiquete.filter(F.col("motif_rejet").isNotNull())
+
+# Integrite : un appel doit appartenir a un client qui existe dans Silver clients
+ids_clients = clients_hudi.select("client_id").distinct()
+cdr_connus = cdr_ok.join(ids_clients, "client_id", "left_semi")
+cdr_orphelins = (cdr_ok.join(ids_clients, "client_id", "left_anti")
+                 .withColumn("motif_rejet", F.lit("client inconnu")))
+
+# Table des rejets : on GARDE les appels refuses avec leur motif (pour enqueter)
+rejets = cdr_invalides.unionByName(cdr_orphelins)
+rejets.write.mode("overwrite").parquet(REJETS_CDR)
+
+print("\n=== CONTROLE CDR ===")
+print("CDR recus (Bronze)          :", df_cdr.count())
+print("CDR invalides               :", cdr_invalides.count())
+print("CDR sans client connu       :", cdr_orphelins.count())
+print("CDR gardes pour Silver      :", cdr_connus.count())
+print("Motifs de rejet :")
+rejets.groupBy("motif_rejet").count().show(truncate=False)
+
+# --- 7) ECRIRE Silver CDR (la cle event_id evite les doublons) ---
+cdr_connus.write.format("hudi").options(**options_cdr).mode("overwrite").save(SILVER_CDR)
 # On rejoue les memes evenements : ils ne doivent PAS etre comptes deux fois
-df_cdr.write.format("hudi").options(**options_cdr).mode("append").save(SILVER_CDR)
+cdr_connus.write.format("hudi").options(**options_cdr).mode("append").save(SILVER_CDR)
 cdr_hudi = spark.read.format("hudi").load(SILVER_CDR)
-print("Silver CDR apres rejeu :", cdr_hudi.count(), "evenements (doit rester 200)")
+print("Silver CDR apres rejeu :", cdr_hudi.count(), "evenements (doit rester", cdr_connus.count(), ")")
 print("event_id distincts     :", cdr_hudi.select("event_id").distinct().count())
